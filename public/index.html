@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f2f6f9" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#111a20" media="(prefers-color-scheme: dark)">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <!-- use-credentials: without it the browser asks for this file without the lab certificate. -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+    <title>Travel | Homelab</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="brand-group">
+        <a class="home-link" href="https://home.lab.internal/" aria-label="Homepage, all apps" title="All apps">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5"/></svg>
+        </a>
+        <a class="brand" href="#trips">travel</a>
+      </div>
+      <nav class="tabs" aria-label="Views">
+        <a href="#trips" data-view="trips">Trips</a>
+      </nav>
+      <div class="header-actions">
+        <button class="button button-primary" id="new-trip" type="button" hidden>New trip</button>
+        <button class="chip" id="edit-name" type="button" title="Change your name" hidden></button>
+      </div>
+    </header>
+
+    <main>
+      <h1 class="sr-only" id="page-title">Travel</h1>
+      <p class="notice" id="notice" role="status" hidden></p>
+      <p class="page-error" id="page-error" role="alert" hidden></p>
+
+      <section id="view-trips" hidden>
+        <div class="map-box" id="world"></div>
+        <p class="legend" aria-hidden="true">
+          <span class="dot dot-now"></span> now <span class="dot dot-upcoming"></span> coming up
+          <span class="dot dot-idea"></span> idea <span class="dot dot-past"></span> past
+        </p>
+        <div id="trip-groups"></div>
+      </section>
+
+      <section id="view-trip" hidden>
+        <div class="trip-head">
+          <div>
+            <a class="back" href="#trips">← All trips</a>
+            <h2 id="trip-title"></h2>
+            <p class="trip-meta" id="trip-meta"></p>
+          </div>
+          <div class="trip-actions" id="trip-actions"></div>
+        </div>
+        <p class="trip-notes" id="trip-notes" hidden></p>
+        <nav class="subtabs" id="subtabs" aria-label="Parts of the trip"></nav>
+        <div id="trip-body"></div>
+      </section>
+    </main>
+
+    <footer class="credits">
+      Maps: <a href="https://www.naturalearthdata.com" rel="noopener noreferrer" target="_blank">Natural Earth</a>.
+      Places: <a href="https://www.geonames.org" rel="noopener noreferrer" target="_blank">GeoNames</a> (CC BY 4.0).
+    </footer>
+
+    <dialog class="editor" id="editor" aria-labelledby="editor-title">
+      <form method="dialog" id="editor-form" novalidate>
+        <header>
+          <h2 id="editor-title"></h2>
+          <button class="close" type="button" value="cancel" aria-label="Close" data-close>×</button>
+        </header>
+        <div class="fields" id="editor-fields"></div>
+        <p class="form-error" id="editor-error" role="alert" hidden></p>
+        <footer>
+          <button class="button danger" id="editor-delete" type="button" hidden>Delete</button>
+          <span class="spacer"></span>
+          <button class="button" type="button" data-close>Cancel</button>
+          <button class="button button-primary" id="editor-save" type="submit">Save</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>
