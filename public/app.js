@@ -1,3 +1,4 @@
+import { parseItinerary } from "/itinerary.js";
 import { WorldMap } from "/map.js";
 
 const $ = (id) => document.getElementById(id);
@@ -134,7 +135,7 @@ function field(spec) {
   let input;
   if (spec.type === "textarea" || spec.type === "links") {
     input = make("textarea");
-    input.rows = spec.type === "links" ? 2 : 3;
+    input.rows = spec.rows ?? (spec.type === "links" ? 2 : 3);
     input.value = spec.type === "links" ? (editorValues[spec.name] ?? []).join("\n") : editorValues[spec.name] ?? "";
     if (spec.type === "links") input.placeholder = "One web address a line";
   } else if (spec.type === "select") {
@@ -159,6 +160,12 @@ function field(spec) {
   if (spec.placeholder) input.placeholder = spec.placeholder;
   wrapper.append(input);
   if (spec.hint) wrapper.append(make("small", "muted", spec.hint));
+  if (spec.preview) {
+    const preview = make("output", "preview");
+    preview.hidden = true;
+    input.addEventListener("input", () => showMessage(preview, input.value.trim() ? spec.preview(input.value) : ""));
+    wrapper.append(preview);
+  }
   return wrapper;
 }
 
@@ -430,6 +437,35 @@ function activityForm(existing = null, day = null) {
   });
 }
 
+// A Markdown table, one row a day: each cell of what to do becomes an activity.
+function itineraryPreview(markdown) {
+  try {
+    const list = parseItinerary(markdown);
+    const lines = list.map(({ dayNumber, day, time, title }) =>
+      [dayNumber ? `Day ${dayNumber}` : day ?? "Idea", time, title].filter(Boolean).join(" · "));
+    return [plural(list.length, "activity", "activities"), ...lines].join("\n");
+  } catch (error) {
+    return error.message;
+  }
+}
+
+function itineraryForm() {
+  openEditor({
+    title: "Paste a table",
+    fields: [{
+      name: "markdown", label: "Markdown table, one row a day", type: "textarea", rows: 8, required: true, wide: true,
+      placeholder: "| Day | Base | Morning | Evening |\n|---|---|---|---|\n| 1 | Rome | Colosseum | Trastevere |",
+      hint: "Day, Base, Time and Notes are read as such; each cell of the other columns becomes an activity. What is already on that day is not added twice.",
+      preview: itineraryPreview
+    }],
+    save: async ({ markdown }) => {
+      const result = await request(`/api/trips/${trip.id}/itinerary`, { method: "POST", body: { markdown } });
+      await saved(result);
+      showMessage($("notice"), `${plural(result.added, "activity", "activities")} added${result.skipped ? `, ${result.skipped} already there` : ""}.`);
+    }
+  });
+}
+
 // Tickets: the file picker, then one upload per file.
 function upload(target = {}) {
   const input = make("input");
@@ -575,6 +611,11 @@ function activityTable(list) {
 }
 
 function renderDays(body) {
+  if (canEdit()) {
+    const tools = make("div", "days-tools");
+    tools.append(button("Paste a table", itineraryForm, "chip"));
+    body.append(tools);
+  }
   if (!trip.startDate) {
     body.append(make("p", "empty", "No dates yet: give the trip its dates (Change the trip) to plan it day by day. Ideas can go below already."));
   } else {
@@ -778,6 +819,7 @@ function renderTrip() {
 
 async function route() {
   showMessage($("page-error"), "");
+  if (canEdit()) showMessage($("notice"), "");
   const match = location.hash.match(/^#trip\/(\d+)(?:\/(\w+))?$/);
   const view = match ? "trip" : "trips";
   $("view-trips").hidden = view !== "trips";
