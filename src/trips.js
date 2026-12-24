@@ -426,6 +426,20 @@ export function createTrips(database) {
     return row.trip_id;
   }
 
+  // Several activities of a trip at once. One already gone (the other traveller) is no error.
+  function removeActivities(tripId, ids, at, by) {
+    requireTrip(tripId);
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 1000 || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
+      throw new InputError("Choose the activities to delete.");
+    }
+    return transaction(() => {
+      let deleted = 0;
+      for (const id of ids) deleted += Number(run("DELETE FROM activities WHERE id = ? AND trip_id = ?", id, tripId).changes);
+      if (deleted) touch(tripId, at, by);
+      return deleted;
+    });
+  }
+
   // Where an attachment goes: the trip, or one of its stays or activities.
   function attachmentTarget(tripId, { stayId = null, activityId = null }) {
     requireTrip(tripId);
@@ -445,7 +459,7 @@ export function createTrips(database) {
 
   return {
     list, full, createTrip, updateTrip, deleteTrip, requireTrip, requireChild,
-    addPlace, updatePlace, addStay, updateStay, addActivity, importItinerary, updateActivity, remove,
+    addPlace, updatePlace, addStay, updateStay, addActivity, importItinerary, updateActivity, remove, removeActivities,
     attachmentTarget, addAttachment, transaction
   };
 }

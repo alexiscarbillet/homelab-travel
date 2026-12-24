@@ -416,6 +416,13 @@ export function createApp({
       return sendTrip(response, id, 201);
     }
 
+    if (part?.[2] === "activities" && request.method === "DELETE") {
+      const id = Number(part[1]);
+      const me = writer(request, identity, "activities.write", pathname);
+      const deleted = trips.removeActivities(id, (await readJson(request)).ids, at(), me);
+      return sendJson(response, 200, { deleted, trip: trips.full(id, today()) });
+    }
+
     const child = pathname.match(CHILD);
     if (child && ["PUT", "DELETE"].includes(request.method)) {
       const [, table, raw] = child;
