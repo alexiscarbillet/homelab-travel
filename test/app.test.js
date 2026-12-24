@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { localDate } from "../src/app.js";
+import { parseItinerary } from "../public/itinerary.js";
 import { coordinatesFrom, fold, searchPlaces } from "../src/places.js";
 import { PDF, PNG, startApp } from "./helpers.js";
 
@@ -102,6 +103,62 @@ test("a trip: places, stays, days and ideas", async (t) => {
   assert.equal((await alice(`/api/activities/${colosseum.id}`, { method: "DELETE" })).body.trip.activities.length, 2);
   assert.equal((await alice(`/api/trips/${idea.id}`, { method: "DELETE" })).status, 200);
   assert.equal((await alice(`/api/trips/${idea.id}`)).status, 404);
+});
+
+test("a pasted Markdown table fills the activities", async (t) => {
+  const { alice, eve } = await startApp(t);
+  const trip = await newTrip(alice);
+  const paste = (markdown, { user = alice, id = trip.id } = {}) => user(`/api/trips/${id}/itinerary`, { method: "POST", body: { markdown } });
+  const table = `Our plan:
+
+| Day | Base | Main activity | Rest of the day |
+|:---|---|---|---:|
+| 1 | Rome | **Travel day:** train from Milan | – |
+| Day 2 | Rome | [Colosseum](https://colosseo.example/tickets), 2–3 hours | *Gelato* \\| walk |
+| 2027-05-07 | Florence | Uffizi | Fly home |
+|  | Florence | Leather_market_tour | |
+
+Not in the table.`;
+  assert.equal((await paste(table, { user: eve })).status, 403);
+  let response = await paste(table);
+  assert.equal(response.status, 201, JSON.stringify(response.body));
+  assert.deepEqual([response.body.added, response.body.skipped], [6, 0]);
+  assert.deepEqual(response.body.trip.activities.map(({ day, place, title }) => [day, place, title]), [
+    ["2027-05-01", "Rome", "Travel day: train from Milan"],
+    ["2027-05-02", "Rome", "Colosseum, 2–3 hours"],
+    ["2027-05-02", "Rome", "Gelato | walk"],
+    ["2027-05-07", "Florence", "Uffizi"],
+    ["2027-05-07", "Florence", "Fly home"],
+    [null, "Florence", "Leather_market_tour"]
+  ]);
+  assert.deepEqual(response.body.trip.activities[1].links, ["https://colosseo.example/tickets"]);
+
+  // Pasted again with a change: only what is new.
+  response = await paste(table.replace("Uffizi", "Accademia"));
+  assert.deepEqual([response.body.added, response.body.skipped], [1, 5]);
+
+  // A wrong row: nothing is added.
+  for (const [markdown, message] of [
+    ["| Day | Do |\n|---|---|\n| 3 | Fine |\n| 8 | Too late |", /^Row 2: Day: within/],
+    ["| Day | Do |\n|---|---|\n| Someday | x |", /^Row 1: the day is/],
+    ["| Day | Time | Do |\n|---|---|---|\n| 3 | 25:00 | x |", /^Row 1: Time/],
+    ["| Day | Do |\n|---|---|\n| 3 | a | b |", /^Row 1: more cells/],
+    ["| Day | Base |\n|---|---|\n| 3 | Rome |", /no activities/],
+    ["just text", /No Markdown table/]
+  ]) {
+    response = await paste(markdown);
+    assert.equal(response.status, 400);
+    assert.match(response.body.error, message);
+  }
+  assert.equal((await alice(`/api/trips/${trip.id}`)).body.trip.activities.length, 7);
+  const idea = await newTrip(alice, { startDate: null, endDate: null });
+  assert.match((await paste("| Day | Do |\n|---|---|\n| 1 | x |", { id: idea.id })).body.error, /dates first/);
+
+  // Without outer pipes; the time and the notes go with the first activity of the row.
+  assert.deepEqual(parseItinerary("Day | Time | Do | Then | Notes\n--- | --- | --- | --- | ---\n1 | 9:30–11:00 | A | B | Book"), [
+    { row: 1, dayNumber: 1, title: "A", place: "", links: [], time: "09:30", endTime: "11:00", notes: "Book" },
+    { row: 1, dayNumber: 1, title: "B", place: "", links: [] }
+  ]);
 });
 
 test("tickets: PDF and images up to 10 MB, served to certificates only", async (t) => {

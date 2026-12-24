@@ -1,4 +1,5 @@
 // Trips and what they hold, with the checks on every value a person sends.
+import { parseItinerary } from "../public/itinerary.js";
 import { KINDS, TRAVELLERS } from "./database.js";
 
 export const MAX_TRIP_DAYS = 120;
@@ -371,6 +372,38 @@ export function createTrips(database) {
     return Number(lastInsertRowid);
   }
 
+  // Every activity of a pasted Markdown table, or none when a row is wrong. What is already on
+  // that day under the same title is left alone, so a table can be pasted again after a change.
+  function importItinerary(tripId, body, at, by) {
+    const trip = requireTrip(tripId);
+    if (typeof body.markdown !== "string") throw new InputError("Table: text expected.");
+    let rows;
+    try {
+      rows = parseItinerary(body.markdown);
+    } catch (error) {
+      throw new InputError(error.message);
+    }
+    const key = (day, title) => JSON.stringify([day, title]);
+    const existing = new Set(all("SELECT day, title FROM activities WHERE trip_id = ?", tripId).map(({ day, title }) => key(day, title)));
+    let added = 0;
+    transaction(() => {
+      for (const { row, dayNumber, ...activity } of rows) {
+        try {
+          if (dayNumber && !trip.start_date) throw new InputError("Day: give the trip its dates first.");
+          const day = dayNumber ? addDays(trip.start_date, dayNumber - 1) : activity.day ?? null;
+          const values = { ...activity, day };
+          if (existing.has(key(day, activityInput(values).title))) continue;
+          addActivity(tripId, values, at, by);
+          added += 1;
+        } catch (error) {
+          if (error instanceof InputError) throw new InputError(`Row ${row}: ${error.message}`, error.status);
+          throw error;
+        }
+      }
+    });
+    return { added, skipped: rows.length - added };
+  }
+
   function updateActivity(id, body, at, by) {
     const a = requireChild("activities", id);
     const v = activityInput({
@@ -412,7 +445,7 @@ export function createTrips(database) {
 
   return {
     list, full, createTrip, updateTrip, deleteTrip, requireTrip, requireChild,
-    addPlace, updatePlace, addStay, updateStay, addActivity, updateActivity, remove,
+    addPlace, updatePlace, addStay, updateStay, addActivity, importItinerary, updateActivity, remove,
     attachmentTarget, addAttachment, transaction
   };
 }

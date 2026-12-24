@@ -19,6 +19,7 @@ const STATIC_FILES = new Map([
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/map.js", ["map.js", "text/javascript; charset=utf-8"]],
   ["/geo.js", ["geo.js", "text/javascript; charset=utf-8"]],
+  ["/itinerary.js", ["itinerary.js", "text/javascript; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/world.json", ["world.json", "application/json; charset=utf-8"]],
   ["/favicon.svg", ["favicon.svg", "image/svg+xml"]],
@@ -254,7 +255,7 @@ function sendMetrics(response, body) {
 }
 
 const TRIP = /^\/api\/trips\/(\d{1,12})$/;
-const TRIP_PART = /^\/api\/trips\/(\d{1,12})\/(places|stays|activities|attachments)$/;
+const TRIP_PART = /^\/api\/trips\/(\d{1,12})\/(places|stays|activities|attachments|itinerary)$/;
 const CHILD = /^\/api\/(places|stays|activities|attachments)\/(\d{1,12})$/;
 
 export function createApp({
@@ -405,6 +406,10 @@ export function createApp({
       const me = writer(request, identity, `${part[2]}.write`, pathname);
       if (part[2] === "attachments") return upload(request, response, id, searchParams, me);
       const body = await readJson(request);
+      if (part[2] === "itinerary") {
+        const result = trips.importItinerary(id, body, at(), me);
+        return sendJson(response, 201, { ...result, trip: trips.full(id, today()) });
+      }
       if (part[2] === "places") trips.addPlace(id, body, at(), me);
       if (part[2] === "stays") trips.addStay(id, body, at(), me);
       if (part[2] === "activities") trips.addActivity(id, body, at(), me);
