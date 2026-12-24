@@ -258,7 +258,21 @@ textarea { width: 100%; resize: vertical; }
 
 /* ---- Days ---- */
 
-.days-tools { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+.days-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 14px; }
+
+.days-tools.selecting {
+  position: sticky;
+  top: 8px;
+  z-index: 1;
+  padding: 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.days-tools.selecting strong { margin-right: auto; }
+.select-all { display: inline-flex; align-items: center; margin-left: auto; color: var(--muted); }
+.select-all input { width: 20px; height: 20px; min-height: 0; margin: 4px 6px; }
 
 .day {
   margin-bottom: 14px;

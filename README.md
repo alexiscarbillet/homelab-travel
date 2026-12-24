@@ -15,6 +15,8 @@ and the tickets. Plain Node 24, SQLite, no framework, no outside service.
   number (`3`, `Day 3`) or a date (`2027-05-03`); `Base` (or `Where`, `City`…), `Time` and `Notes` are
   optional; each cell of any other column becomes an activity. A row without a day is an idea. If a
   row is wrong, nothing is added; what is already on that day under the same title is not added twice.
+- **Delete several at once:** in Days, *Select*, then tick activities or a whole day. Their tickets
+  stay with the trip.
 - **Map:** the places of the trip in order, joined by the route, with the distance between them,
   plus the stays and the activities that have a pin. A pin opens the item; links go to
   OpenStreetMap or to directions.

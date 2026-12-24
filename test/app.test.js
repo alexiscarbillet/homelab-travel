@@ -161,6 +161,28 @@ Not in the table.`;
   ]);
 });
 
+test("deleting several activities at once", async (t) => {
+  const { alice, bob, eve } = await startApp(t);
+  const trip = await newTrip(alice);
+  const other = await newTrip(alice, { title: "Spain" });
+  const add = async (id, title) => (await alice(`/api/trips/${id}/activities`, { method: "POST", body: { title } })).body.trip.activities.at(-1).id;
+  const [a, b, c] = [await add(trip.id, "A"), await add(trip.id, "B"), await add(trip.id, "C")];
+  const elsewhere = await add(other.id, "Elsewhere");
+  await alice(`/api/trips/${trip.id}/attachments?activity=${a}`, { method: "POST", raw: PDF, headers: { "Content-Type": "application/pdf" } });
+  const remove = (ids, user = bob) => user(`/api/trips/${trip.id}/activities`, { method: "DELETE", body: { ids } });
+
+  assert.equal((await remove([a], eve)).status, 403);
+  for (const ids of [undefined, [], ["1"], [1.5], "all"]) assert.equal((await remove(ids)).status, 400);
+  // Neither one already gone nor another trip's activity counts.
+  const response = await remove([a, b, 9999, elsewhere]);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.deleted, 2);
+  assert.deepEqual(response.body.trip.activities.map(({ id }) => id), [c]);
+  assert.equal(response.body.trip.updatedBy, "user2");
+  assert.equal(response.body.trip.attachments[0].activityId, null, "the ticket stays with the trip");
+  assert.equal((await alice(`/api/trips/${other.id}`)).body.trip.activities.length, 1);
+});
+
 test("tickets: PDF and images up to 10 MB, served to certificates only", async (t) => {
   const { alice, bob, eve, nobody, directory } = await startApp(t);
   const trip = await newTrip(alice);

@@ -13,6 +13,7 @@ let people = [];
 let trips = [];
 let trip = null;
 let part = "days";
+let selected = null; // The ids of the activities ticked in Days, or null when not selecting.
 let worldMap = null;
 
 // ---- Helpers -------------------------------------------------------------------------------
@@ -586,6 +587,17 @@ function activityRow(activity) {
   if (files.length) what.append(attachmentChips(files));
   const cost = make("td", "cost", activity.cost === null ? "" : activity.cost === 0 ? "free" : money(activity.cost, trip.currency));
   const actions = make("td", "actions");
+  if (selected) {
+    const tick = make("input");
+    tick.type = "checkbox";
+    tick.checked = selected.has(activity.id);
+    tick.dataset.select = activity.id;
+    tick.setAttribute("aria-label", `Select ${activity.title}`);
+    tick.addEventListener("change", () => select([activity.id], tick.checked));
+    actions.append(tick);
+    row.append(time, what, cost, actions);
+    return row;
+  }
   const done = make("input");
   done.type = "checkbox";
   done.checked = activity.done;
@@ -610,12 +622,78 @@ function activityTable(list) {
   return table;
 }
 
-function renderDays(body) {
-  if (canEdit()) {
-    const tools = make("div", "days-tools");
-    tools.append(button("Paste a table", itineraryForm, "chip"));
-    body.append(tools);
+// Ticks or unticks activities, without drawing the page again (the focus stays where it is).
+function select(ids, on) {
+  for (const id of ids) {
+    if (on) selected.add(id);
+    else selected.delete(id);
   }
+  showSelection();
+}
+
+function showSelection() {
+  for (const tick of document.querySelectorAll("[data-select]")) tick.checked = selected.has(Number(tick.dataset.select));
+  for (const all of document.querySelectorAll("[data-select-all]")) {
+    const ticks = [...all.closest(".day").querySelectorAll("[data-select]")];
+    const count = ticks.filter(({ checked }) => checked).length;
+    all.checked = count === ticks.length;
+    all.indeterminate = count > 0 && count < ticks.length;
+  }
+  $("selection-count").textContent = `${selected.size} selected`;
+  $("selection-delete").disabled = selected.size === 0;
+}
+
+function setSelecting(on) {
+  selected = on ? new Set() : null;
+  renderTrip();
+}
+
+async function deleteSelected() {
+  const ids = [...selected];
+  const files = trip.attachments.some(({ activityId }) => selected.has(activityId));
+  const what = plural(ids.length, "activity", "activities");
+  if (!confirm(`Delete ${what}? This cannot be undone.${files ? " Their tickets stay with the trip." : ""}`)) return;
+  await act(async () => {
+    const result = await request(`/api/trips/${trip.id}/activities`, { method: "DELETE", body: { ids } });
+    selected = null;
+    await saved(result);
+    showMessage($("notice"), `${plural(result.deleted, "activity", "activities")} deleted.`);
+  });
+}
+
+function daysTools() {
+  const tools = make("div", `days-tools${selected ? " selecting" : ""}`);
+  if (selected) {
+    const count = make("strong");
+    count.id = "selection-count";
+    count.setAttribute("role", "status");
+    const remove = button("Delete", deleteSelected, "button danger");
+    remove.id = "selection-delete";
+    tools.append(count, button("Cancel", () => setSelecting(false)), remove);
+  } else {
+    if (trip.activities.length) tools.append(button("Select", () => setSelecting(true), "chip", "Select activities to delete"));
+    tools.append(button("Paste a table", itineraryForm, "chip"));
+  }
+  return tools;
+}
+
+// At the right of a day's heading: add an activity, or tick them all when selecting.
+function dayAction(date, list, name) {
+  if (!selected) return [button("+ Add", () => activityForm(null, date), "chip")];
+  if (!list.length) return [];
+  const label = make("label", "select-all");
+  const tick = make("input");
+  tick.type = "checkbox";
+  tick.dataset.selectAll = "";
+  tick.setAttribute("aria-label", `Select all of ${name}`);
+  tick.addEventListener("change", () => select(list.map(({ id }) => id), tick.checked));
+  label.append("All", tick);
+  return [label];
+}
+
+function renderDays(body) {
+  if (selected) selected = new Set(trip.activities.map(({ id }) => id).filter((id) => selected.has(id)));
+  if (canEdit()) body.append(daysTools());
   if (!trip.startDate) {
     body.append(make("p", "empty", "No dates yet: give the trip its dates (Change the trip) to plan it day by day. Ideas can go below already."));
   } else {
@@ -632,9 +710,9 @@ function renderDays(body) {
       if (night.length) sleep.append(`🛏 ${night.map(({ name }) => name).join(", ")}`);
       else if (i < total) sleep.append(make("span", "warning", "🛏 No stay for this night"));
       head.append(sleep);
-      if (canEdit()) head.append(button("+ Add", () => activityForm(null, date), "chip"));
-      section.append(head);
       const list = trip.activities.filter((activity) => activity.day === date);
+      if (canEdit()) head.append(...dayAction(date, list, `Day ${i + 1}`));
+      section.append(head);
       section.append(list.length ? activityTable(list) : make("p", "muted nothing", "Nothing planned."));
       body.append(section);
     }
@@ -643,9 +721,10 @@ function renderDays(body) {
   const section = make("section", "day ideas");
   const head = make("header", "day-head");
   head.append(make("h3", "", "Ideas"), make("span", "date muted", "not on a day yet"));
-  if (canEdit()) head.append(button("+ Add", () => activityForm(null, null), "chip"));
+  if (canEdit()) head.append(...dayAction(null, ideas, "the ideas"));
   section.append(head, ideas.length ? activityTable(ideas) : make("p", "muted nothing", "Things to do, to put on a day later."));
   body.append(section);
+  if (selected) showSelection();
 }
 
 function renderMap(body) {
@@ -873,7 +952,10 @@ async function start() {
   } else {
     showMessage($("notice"), "Your certificate is not one of the two travellers: you can look, not change.");
   }
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => {
+    selected = null;
+    route();
+  });
   // The other traveller may have changed something meanwhile.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && !$("editor").open) route();
